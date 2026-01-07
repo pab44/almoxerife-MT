@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sistema de Almoxarifado</title>
+<script src="https://cdn.jsdelivr.net/npm/signature_pad@4.0.0/dist/signature_pad.umd.min.js"></script>
+<style>
+    * { box-sizing: border-box; }
+    body { font-family: Arial, sans-serif; background:#111; color:#fff; margin:0; padding:0; }
+    header { background:#ff6600; padding:20px; text-align:center; font-size:28px; font-weight:bold; }
+    nav { display:flex; background:#222; }
+    nav button {
+        flex:1; padding:15px; background:#222; color:#fff;
+        border:1px solid #333; cursor:pointer; font-size:16px; transition:0.3s;
+    }
+    nav button:hover, nav button.active { background:#ff6600; }
+    .page { display:none; padding:20px; max-width:1200px; margin:0 auto; }
+    .page.active { display:block; }
+    
+    input, select, textarea {
+        padding:12px; width:100%; margin:8px 0;
+        background:#222; color:#fff; border:1px solid #555; border-radius:5px;
+        font-size:14px;
+    }
+    
+    button.action {
+        padding:12px 20px; background:#ff6600; color:#000;
+        border:none; font-size:16px; cursor:pointer; width:100%;
+        margin-top:10px; border-radius:5px; font-weight:bold; transition:0.3s;
+    }
+    button.action:hover { background:#ff8833; }
+    
+    table { 
+        width:100%; margin-top:20px; border-collapse:collapse; 
+        background:#222; border-radius:8px; overflow:hidden;
+    }
+    th { background:#ff6600; color:#000; padding:12px; border:1px solid #444; font-weight:bold; }
+    td { padding:10px; border:1px solid #444; text-align:center; }
+    
+    .btn-small {
+        padding:8px 12px; background:#ff6600; color:#000;
+        border:none; cursor:pointer; border-radius:4px; font-weight:bold; margin:2px;
+    }
+    .btn-small:hover { background:#ff8833; }
+    
+    #popupFundo {
+        display:none; position:fixed; top:0; left:0; width:100%; height:100%;
+        background:rgba(0,0,0,0.9); justify-content:center; align-items:center; z-index:9999;
+    }
+    #popupFundo.active { display:flex; }
+    
+    #popup {
+        background:#fff; padding:30px; width:90%; max-width:500px;
+        border-radius:10px; color:#000; text-align:center;
+    }
+    
+    #signaturePad {
+        border:2px solid #ff6600; border-radius:10px;
+        background:white; width:100%; height:260px; display:block; margin:15px 0;
+    }
+    
+    .form-group { margin-bottom:15px; text-align:left; }
+    .form-group label { display:block; margin-bottom:5px; font-weight:bold; }
+    
+    .stats {
+        display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr));
+        gap:15px; margin-bottom:20px;
+    }
+    .stat-card {
+        background:#222; padding:20px; border-radius:8px; border:2px solid #ff6600; text-align:center;
+    }
+    .stat-number { font-size:32px; font-weight:bold; color:#ff6600; }
+    .stat-label { font-size:14px; color:#ccc; margin-top:5px; }
+    
+    .ferramentas-selecionadas {
+        background:#1a1a1a; padding:15px; border-radius:8px; 
+        border:2px solid #ff6600; margin:15px 0;
+    }
+    .ferramentas-selecionadas h3 {
+        color:#ff6600; margin-top:0; margin-bottom:15px; font-size:18px;
+    }
+    .badge-count {
+        background:#ff6600; color:#000; padding:3px 10px; 
+        border-radius:12px; font-size:12px; font-weight:bold; margin-left:10px;
+    }
+    
+    .notificacao-adicionado {
+        position:fixed; top:20px; right:20px; background:#007bff;
+        color:#fff; padding:15px 25px; border-radius:8px;
+        box-shadow:0 4px 12px rgba(0,123,255,0.4);
+        z-index:10000; animation:slideIn 0.3s ease-out;
+        font-weight:bold; display:flex; align-items:center; gap:10px;
+    }
+    
+    @keyframes slideIn {
+        from { transform:translateX(400px); opacity:0; }
+        to { transform:translateX(0); opacity:1; }
+    }
+    
+    .btn-add-ferramenta {
+        position:relative; overflow:visible;
+    }
+    
+    .btn-add-ferramenta.sucesso::after {
+        content:'✓'; position:absolute; top:-8px; right:-8px;
+        width:24px; height:24px; background:#007bff; color:#fff;
+        border-radius:50%; display:flex; align-items:center;
+        justify-content:center; font-weight:bold; font-size:14px;
+        animation:pulse 0.5s ease-out;
+    }
+    
+    @keyframes pulse {
+        0% { transform:scale(0); }
+        50% { transform:scale(1.2); }
+        100% { transform:scale(1); }
+    }
+</style>
+</head>
+<body>
+
+<header>Sistema de Almoxarifado</header>
+
+<nav>
+    <button onclick="showPage('estoque')" class="active">Estoque</button>
+    <button onclick="showPage('emprestimo')">Empréstimo</button>
+    <button onclick="showPage('devolucao')">Devolução</button>
+    <button onclick="showPage('historico')">Histórico</button>
+</nav>
+
+<div id="estoque" class="page active">
+    <h2>Gestão de Estoque</h2>
+    
+    <div class="stats">
+        <div class="stat-card">
+            <div class="stat-number" id="totalFerramentas">0</div>
+            <div class="stat-label">Total de Ferramentas</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-number" id="totalEmprestadas">0</div>
+            <div class="stat-label">Emprestadas</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-number" id="totalDisponiveis">0</div>
+            <div class="stat-label">Disponíveis</div>
+        </div>
+    </div>
+    
+    <h3>Adicionar Nova Ferramenta</h3>
+    <div class="form-group">
+        <label>Nome da Ferramenta</label>
+        <input type="text" id="nomeFerramenta" placeholder="Ex: Martelo, Chave de Fenda...">
+    </div>
+    <div class="form-group">
+        <label>Quantidade</label>
+        <input type="number" id="quantidadeFerramenta" min="1" value="1">
+    </div>
+    <button class="action" onclick="adicionarFerramenta()">Adicionar ao Estoque</button>
+    
+    <h3>Ferramentas Disponíveis</h3>
+    <table id="tabelaEstoque">
+        <thead>
+            <tr>
+                <th>Ferramenta</th>
+                <th>Quantidade Total</th>
+                <th>Disponível</th>
+                <th>Emprestadas</th>
+                <th>Ações</th>
+            </tr>
+        </thead>
+        <tbody></tbody>
+    </table>
+</div>
+
+<div id="emprestimo" class="page">
+    <h2>Registrar Empréstimo</h2>
+    
+    <div class="form-group">
+        <label>Nome da Pessoa</label>
+        <input type="text" id="nomeEmprestimo" placeholder="Nome completo">
+    </div>
+    
+    <h3 style="margin-top:25px;">Selecionar Ferramentas</h3>
+    
+    <div class="form-group">
+        <label>🔍 Pesquisar Ferramenta</label>
+        <input type="text" id="pesquisaFerramenta" placeholder="Digite para buscar..." oninput="filtrarFerramentas()">
+    </div>
+    
+    <div class="form-group">
+        <label>Ferramenta</label>
+        <select id="ferramentaEmprestimo" size="5" style="height:auto;">
+            <option value="">Selecione uma ferramenta</option>
+        </select>
+    </div>
+    
+    <div class="form-group">
+        <label>Quantidade</label>
+        <input type="number" id="quantidadeEmprestimo" min="1" value="1">
+    </div>
+    
+    <button class="action btn-add-ferramenta" id="btnAdicionarFerramenta" onclick="adicionarFerramentaLista()" style="background:#333; margin-bottom:20px;">➕ Adicionar à Lista</button>
+    
+    <div id="notificacaoContainer"></div>
+    
+    <div id="listaFerramentasEmprestimo"></div>
+    
+    <button class="action" onclick="abrirPopupAssinatura('emprestimo')">✍️ Registrar Empréstimo com Assinatura</button>
+</div>
+
+<div id="devolucao" class="page">
+    <h2>Registrar Devolução</h2>
+    
+    <div class="form-group">
+        <label>Empréstimo</label>
+        <select id="emprestimoSelect" onchange="preencherDadosDevolucao()">
+            <option value="">Selecione o empréstimo</option>
+        </select>
+    </div>
+    
+    <div class="form-group">
+        <label>Nome da Pessoa</label>
+        <input type="text" id="nomeDevolucao" disabled>
+    </div>
+    
+    <div class="form-group">
+        <label>Ferramenta</label>
+        <input type="text" id="ferramentaDevolucao" disabled>
+    </div>
+    
+    <div class="form-group">
+        <label>Quantidade</label>
+        <input type="number" id="quantidadeDevolucao" disabled>
+    </div>
+    
+    <button class="action" onclick="abrirPopupAssinatura('devolucao')">Registrar Devolução</button>
+</div>
+
+<div id="historico" class="page">
+    <h2>Histórico de Movimentações</h2>
+    
+    <table id="tabelaHistorico">
+        <thead>
+            <tr>
+                <th>Tipo</th>
+                <th>Pessoa</th>
+                <th>Ferramenta</th>
+                <th>Qtd</th>
+                <th>Data/Hora Empréstimo</th>
+                <th>Data/Hora Devolução</th>
+                <th>Status</th>
+            </tr>
+        </thead>
+        <tbody></tbody>
+    </table>
+</div>
+
+<div id="popupFundo">
+    <div id="popup">
+        <h3>Assinatura</h3>
+        <p>Por favor, assine no campo abaixo:</p>
+        <canvas id="signaturePad"></canvas>
+        <button class="action" onclick="limparAssinatura()">Limpar</button>
+        <button class="action" onclick="confirmarAssinatura()">Confirmar</button>
+        <button class="action" onclick="fecharPopup()" style="background:#666;">Cancelar</button>
+    </div>
+</div>
+
+<script>
+let estoque = JSON.parse(localStorage.getItem('estoque')) || [];
+let emprestimos = JSON.parse(localStorage.getItem('emprestimos')) || [];
+let historico = JSON.parse(localStorage.getItem('historico')) || [];
+let signaturePad;
+let tipoAssinatura = '';
+let ferramentasSelecionadas = [];
+
+function showPage(pageId) {
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+    document.getElementById(pageId).classList.add('active');
+    event.target.classList.add('active');
+    
+    if(pageId === 'estoque') atualizarTabelaEstoque();
+    if(pageId === 'emprestimo') {
+        document.getElementById('pesquisaFerramenta').value = '';
+        atualizarSelectFerramentas();
+    }
+    if(pageId === 'devolucao') atualizarSelectEmprestimos();
+    if(pageId === 'historico') atualizarTabelaHistorico();
+}
+
+function adicionarFerramenta() {
+    const nome = document.getElementById('nomeFerramenta').value.trim();
+    const quantidade = parseInt(document.getElementById('quantidadeFerramenta').value);
+    
+    if(!nome || quantidade < 1) {
+        alert('Preencha todos os campos corretamente!');
+        return;
+    }
+    
+    const ferramentaExistente = estoque.find(f => f.nome.toLowerCase() === nome.toLowerCase());
+    
+    if(ferramentaExistente) {
+        ferramentaExistente.quantidade += quantidade;
+    } else {
+        estoque.push({
+            id: Date.now(),
+            nome: nome,
+            quantidade: quantidade,
+            emprestadas: 0
+        });
+    }
+    
+    salvarDados();
+    document.getElementById('nomeFerramenta').value = '';
+    document.getElementById('quantidadeFerramenta').value = '1';
+    atualizarTabelaEstoque();
+    alert('Ferramenta adicionada com sucesso!');
+}
+
+function atualizarTabelaEstoque() {
+    const tbody = document.querySelector('#tabelaEstoque tbody');
+    tbody.innerHTML = '';
+    
+    let totalFerr = 0;
+    let totalEmp = 0;
+    let totalDisp = 0;
+    
+    const estoqueOrdenado = [...estoque].sort((a, b) => a.nome.localeCompare(b.nome));
+    
+    estoqueOrdenado.forEach(ferramenta => {
+        const disponiveis = ferramenta.quantidade - ferramenta.emprestadas;
+        totalFerr += ferramenta.quantidade;
+        totalEmp += ferramenta.emprestadas;
+        totalDisp += disponiveis;
+        
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+            <td>${ferramenta.nome}</td>
+            <td>${ferramenta.quantidade}</td>
+            <td>${disponiveis}</td>
+            <td>${ferramenta.emprestadas}</td>
+            <td>
+                <button class="btn-small" onclick="removerFerramenta(${ferramenta.id})">Remover</button>
+            </td>
+        `;
+        tbody.appendChild(tr);
+    });
+    
+    document.getElementById('totalFerramentas').textContent = totalFerr;
+    document.getElementById('totalEmprestadas').textContent = totalEmp;
+    document.getElementById('totalDisponiveis').textContent = totalDisp;
+}
+
+function removerFerramenta(id) {
+    const ferramenta = estoque.find(f => f.id === id);
+    if(ferramenta && ferramenta.emprestadas > 0) {
+        alert('Não é possível remover. Existem unidades emprestadas!');
+        return;
+    }
+    
+    if(confirm('Deseja realmente remover esta ferramenta?')) {
+        estoque = estoque.filter(f => f.id !== id);
+        salvarDados();
+        atualizarTabelaEstoque();
+    }
+}
+
+function atualizarSelectFerramentas() {
+    const select = document.getElementById('ferramentaEmprestimo');
+    const pesquisa = document.getElementById('pesquisaFerramenta').value.toLowerCase();
+    
+    select.innerHTML = '';
+    
+    const estoqueOrdenado = [...estoque].sort((a, b) => a.nome.localeCompare(b.nome));
+    
+    const ferramentasFiltradas = estoqueOrdenado.filter(ferramenta => {
+        const disponiveis = ferramenta.quantidade - ferramenta.emprestadas;
+        const correspondePesquisa = ferramenta.nome.toLowerCase().includes(pesquisa);
+        return disponiveis > 0 && correspondePesquisa;
+    });
+    
+    if(ferramentasFiltradas.length === 0) {
+        const option = document.createElement('option');
+        option.value = '';
+        option.textContent = pesquisa ? 'Nenhuma ferramenta encontrada' : 'Nenhuma ferramenta disponível';
+        select.appendChild(option);
+        return;
+    }
+    
+    ferramentasFiltradas.forEach(ferramenta => {
+        const disponiveis = ferramenta.quantidade - ferramenta.emprestadas;
+        const option = document.createElement('option');
+        option.value = ferramenta.id;
+        option.textContent = `${ferramenta.nome} (${disponiveis} disponíveis)`;
+        select.appendChild(option);
+    });
+}
+
+function filtrarFerramentas() {
+    atualizarSelectFerramentas();
+}
+
+function adicionarFerramentaLista() {
+    const ferramentaId = document.getElementById('ferramentaEmprestimo').value;
+    const quantidade = parseInt(document.getElementById('quantidadeEmprestimo').value);
+    
+    if(!ferramentaId || quantidade < 1) {
+        alert('⚠️ Selecione uma ferramenta e quantidade válida!');
+        return;
+    }
+    
+    const ferramenta = estoque.find(f => f.id == ferramentaId);
+    
+    if(!ferramenta) {
+        alert('⚠️ Ferramenta não encontrada!');
+        return;
+    }
+    
+    const disponiveis = ferramenta.quantidade - ferramenta.emprestadas;
+    
+    const quantidadeJaSelecionada = ferramentasSelecionadas
+        .filter(f => f.ferramentaId == ferramentaId)
+        .reduce((total, f) => total + f.quantidade, 0);
+    
+    if(quantidade + quantidadeJaSelecionada > disponiveis) {
+        alert(`⚠️ Quantidade não disponível! Disponível: ${disponiveis}, Já selecionado: ${quantidadeJaSelecionada}`);
+        return;
+    }
+    
+    ferramentasSelecionadas.push({
+        ferramentaId: parseInt(ferramentaId),
+        ferramentaNome: ferramenta.nome,
+        quantidade: quantidade
+    });
+    
+    mostrarNotificacaoAdicionado(ferramenta.nome, quantidade);
+    
+    const btnAdicionar = document.getElementById('btnAdicionarFerramenta');
+    btnAdicionar.classList.add('sucesso');
+    setTimeout(() => {
+        btnAdicionar.classList.remove('sucesso');
+    }, 1000);
+    
+    document.getElementById('ferramentaEmprestimo').selectedIndex = 0;
+    document.getElementById('quantidadeEmprestimo').value = '1';
+    document.getElementById('pesquisaFerramenta').value = '';
+    
+    atualizarListaFerramentasEmprestimo();
+    atualizarSelectFerramentas();
+}
+
+function mostrarNotificacaoAdicionado(nomeFerramenta, quantidade) {
+    const container = document.getElementById('notificacaoContainer');
+    
+    const notif = document.createElement('div');
+    notif.className = 'notificacao-adicionado';
+    notif.innerHTML = `
+        <div style="width:24px; height:24px; background:#fff; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#007bff; font-weight:bold;">✓</div>
+        <div>
+            <strong>${nomeFerramenta}</strong> adicionado!<br>
+            <small>Quantidade: ${quantidade}</small>
+        </div>
+    `;
+    
+    container.appendChild(notif);
+    
+    setTimeout(() => {
+        notif.style.animation = 'slideIn 0.3s ease-out reverse';
+        setTimeout(() => {
+            container.removeChild(notif);
+        }, 300);
+    }, 2500);
+}
+
+function atualizarListaFerramentasEmprestimo() {
+    const container = document.getElementById('listaFerramentasEmprestimo');
+    
+    if(ferramentasSelecionadas.length === 0) {
+        container.innerHTML = '';
+        return;
+    }
+    
+    let html = `<div class="ferramentas-selecionadas">
+        <h3>📋 Ferramentas Selecionadas <span class="badge-count">${ferramentasSelecionadas.length}</span></h3>
+        <table><thead><tr><th>Ferramenta</th><th>Quantidade</th><th>Ações</th></tr></thead><tbody>`;
+    
+    ferramentasSelecionadas.forEach((item, index) => {
+        html += `
+            <tr>
+                <td><strong>${item.ferramentaNome}</strong></td>
+                <td>${item.quantidade}</td>
+                <td><button class="btn-small" onclick="removerFerramentaLista(${index})" style="background:#dc3545;">❌ Remover</button></td>
+            </tr>
+        `;
+    });
+    
+    html += '</tbody></table></div>';
+    container.innerHTML = html;
+}
+
+function removerFerramentaLista(index) {
+    ferramentasSelecionadas.splice(index, 1);
+    atualizarListaFerramentasEmprestimo();
+}
+
+function abrirPopupAssinatura(tipo) {
+    tipoAssinatura = tipo;
+    
+    if(tipo === 'emprestimo') {
+        const nome = document.getElementById('nomeEmprestimo').value.trim();
+        
+        if(!nome) {
+            alert('⚠️ Preencha o nome da pessoa!');
+            return;
+        }
+        
+        if(ferramentasSelecionadas.length === 0) {
+            alert('⚠️ Adicione pelo menos uma ferramenta à lista!');
+            return;
+        }
+        
+    } else if(tipo === 'devolucao') {
+        const emprestimoId = document.getElementById('emprestimoSelect').value;
+        if(!emprestimoId) {
+            alert('⚠️ Selecione um empréstimo para devolver!');
+            return;
+        }
+    }
+    
+    document.getElementById('popupFundo').classList.add('active');
+    
+    setTimeout(() => {
+        const canvas = document.getElementById('signaturePad');
+        signaturePad = new SignaturePad(canvas, {
+            backgroundColor: 'rgb(255, 255, 255)',
+            penColor: 'rgb(0, 0, 0)'
+        });
+        resizeCanvas();
+    }, 100);
+}
+
+function resizeCanvas() {
+    const canvas = document.getElementById('signaturePad');
+    const ratio = Math.max(window.devicePixelRatio || 1, 1);
+    canvas.width = canvas.offsetWidth * ratio;
+    canvas.height = canvas.offsetHeight * ratio;
+    canvas.getContext("2d").scale(ratio, ratio);
+    signaturePad.clear();
+}
+
+function limparAssinatura() {
+    signaturePad.clear();
+}
+
+function confirmarAssinatura() {
+    if(signaturePad.isEmpty()) {
+        alert('Por favor, forneça uma assinatura!');
+        return;
+    }
+    
+    const assinaturaData = signaturePad.toDataURL();
+    
+    if(tipoAssinatura === 'emprestimo') {
+        registrarEmprestimo(assinaturaData);
+    } else if(tipoAssinatura === 'devolucao') {
+        registrarDevolucao(assinaturaData);
+    }
+    
+    fecharPopup();
+}
+
+function registrarEmprestimo(assinatura) {
+    const nome = document.getElementById('nomeEmprestimo').value.trim();
+    
+    ferramentasSelecionadas.forEach(item => {
+        const ferramenta = estoque.find(f => f.id === item.ferramentaId);
+        ferramenta.emprestadas += item.quantidade;
+        
+        const emprestimo = {
+            id: Date.now() + Math.random(),
+            nome: nome,
+            ferramentaId: item.ferramentaId,
+            ferramentaNome: item.ferramentaNome,
+            quantidade: item.quantidade,
+            dataEmprestimo: new Date().toLocaleString('pt-BR'),
+            assinaturaEmprestimo: assinatura,
+            devolvido: false
+        };
+        
+        emprestimos.push(emprestimo);
+        historico.push({...emprestimo, tipo: 'Empréstimo'});
+    });
+    
+    salvarDados();
+    
+    const totalFerramentas = ferramentasSelecionadas.length;
+    
+    document.getElementById('nomeEmprestimo').value = '';
+    document.getElementById('quantidadeEmprestimo').value = '1';
+    ferramentasSelecionadas = [];
+    atualizarListaFerramentasEmprestimo();
+    
+    alert(`✅ Empréstimo registrado com sucesso! Total: ${totalFerramentas} ferramenta(s)`);
+}
+
+function atualizarSelectEmprestimos() {
+    const select = document.getElementById('emprestimoSelect');
+    select.innerHTML = '<option value="">Selecione o empréstimo</option>';
+    
+    const emprestimosPendentes = emprestimos.filter(e => !e.devolvido);
+    
+    if(emprestimosPendentes.length === 0) {
+        select.innerHTML = '<option value="">Nenhum empréstimo pendente</option>';
+        return;
+    }
+    
+    emprestimosPendentes.forEach(emprestimo => {
+        const option = document.createElement('option');
+        option.value = emprestimo.id;
+        option.textContent = `${emprestimo.nome} - ${emprestimo.ferramentaNome} (${emprestimo.quantidade}) - ${emprestimo.dataEmprestimo}`;
+        select.appendChild(option);
+    });
+}
+
+function preencherDadosDevolucao() {
+    const emprestimoSelect = document.getElementById('emprestimoSelect');
+    const emprestimoId = emprestimoSelect.value;
+    
+    if(!emprestimoId) {
+        document.getElementById('nomeDevolucao').value = '';
+        document.getElementById('ferramentaDevolucao').value = '';
+        document.getElementById('quantidadeDevolucao').value = '';
+        return;
+    }
+    
+    const emprestimo = emprestimos.find(e => e.id == emprestimoId);
+    
+    if(emprestimo) {
+        document.getElementById('nomeDevolucao').value = emprestimo.nome;
+        document.getElementById('ferramentaDevolucao').value = emprestimo.ferramentaNome;
+        document.getElementById('quantidadeDevolucao').value = emprestimo.quantidade;
+    }
+}
+
+function registrarDevolucao(assinatura) {
+    const emprestimoSelect = document.getElementById('emprestimoSelect');
+    const emprestimoId = emprestimoSelect.value;
+    
+    if(!emprestimoId) {
+        alert('⚠️ Erro ao processar devolução!');
+        return;
+    }
+    
+    const emprestimo = emprestimos.find(e => e.id == emprestimoId);
+    
+    if(!emprestimo) {
+        alert('⚠️ Empréstimo não encontrado!');
+        return;
+    }
+    
+    const ferramenta = estoque.find(f => f.id === emprestimo.ferramentaId);
+    
+    if(!ferramenta) {
+        alert('⚠️ Ferramenta não encontrada no estoque!');
+        return;
+    }
+    
+    ferramenta.emprestadas -= emprestimo.quantidade;
+    
+    if(ferramenta.emprestadas < 0) {
+        ferramenta.emprestadas = 0;
+    }
+    
+    emprestimo.devolvido = true;
+    emprestimo.dataDevolucao = new Date().toLocaleString('pt-BR');
+    emprestimo.assinaturaDevolucao = assinatura;
+    
+    historico.push({
+        ...emprestimo,
+        tipo: 'Devolução'
+    });
+    
+    salvarDados();
+    
+    document.getElementById('emprestimoSelect').value = '';
+    document.getElementById('nomeDevolucao').value = '';
+    document.getElementById('ferramentaDevolucao').value = '';
+    document.getElementById('quantidadeDevolucao').value = '';
+    
+    alert(`✅ Devolução registrada com sucesso!\n${emprestimo.ferramentaNome} (${emprestimo.quantidade})`);
+    
+    atualizarSelectEmprestimos();
+    atualizarTabelaEstoque();
+}
+
+function atualizarTabelaHistorico() {
+    const tbody = document.querySelector('#tabelaHistorico tbody');
+    tbody.innerHTML = '';
+    
+    const historicoOrdenado = [...historico].reverse();
+    
+    historicoOrdenado.forEach(registro => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+            <td>${registro.tipo}</td>
+            <td>${registro.nome}</td>
+            <td>${registro.ferramentaNome}</td>
+            <td>${registro.quantidade}</td>
+            <td>${registro.dataEmprestimo || '-'}</td>
+            <td>${registro.dataDevolucao || '-'}</td>
+            <td>${registro.devolvido ? 'Devolvido' : 'Pendente'}</td>
+        `;
+        tbody.appendChild(tr);
+    });
+}
+
+function fecharPopup() {
+    document.getElementById('popupFundo').classList.remove('active');
+    signaturePad = null;
+}
+
+function salvarDados() {
+    localStorage.setItem('estoque', JSON.stringify(estoque));
+    localStorage.setItem('emprestimos', JSON.stringify(emprestimos));
+    localStorage.setItem('historico', JSON.stringify(historico));
+}
+
+atualizarTabelaEstoque();
+</script>
+
+</body>
+</html>
